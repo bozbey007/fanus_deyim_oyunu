@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fanus Deyim Oyunu</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Noto Sans',Arial;}
+    body{display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:linear-gradient(135deg,#f8f9fb,#fff);overflow:hidden;}
+    .card{width:720px;max-width:95%;background:white;border-radius:12px;padding:22px;box-shadow:0 8px 30px rgba(20,30,60,0.08);position:relative;z-index:10}
+    h1{margin:0 0 8px;font-size:20px}
+    p.lead{margin:0 0 18px;color:#555}
+    .row{display:flex;gap:12px}
+    button{cursor:pointer;border:0;padding:10px 14px;border-radius:8px;font-weight:600}
+    .primary{background:#0b74ff;color:white}
+    .muted{background:#f1f3f6;color:#333}
+    .idiom-box{padding:18px;border-radius:10px;border:1px dashed #e1e6ef;margin-bottom:12px;position:relative;}
+    .options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+    .option{padding:12px;border-radius:8px;border:1px solid #e6e9ef;background:#fbfdff;cursor:pointer;transition:transform .2s ease}
+    .option:hover{transform:scale(1.03)}
+    .option.selected{outline:3px solid rgba(11,116,255,0.12);box-shadow:0 4px 14px rgba(11,116,255,0.06)}
+    footer{display:flex;justify-content:space-between;align-items:center;color:#444;margin-top:12px}
+    textarea{width:100%;height:120px;font-family:monospace;margin-top:10px}
+    .meta{font-size:14px;color:#666}
+    .fanus{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1;}
+    .bubble{width:260px;height:260px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#aee4ff 0%,#82cfff 60%,#4da3ff 100%);opacity:.4;animation:float 6s ease-in-out infinite alternate;}
+    @keyframes float{from{transform:translateY(10px)}to{transform:translateY(-10px)}}
+    .draw-animation{animation:shakeFanus .8s ease-in-out 2;}
+    @keyframes shakeFanus{0%,100%{transform:rotate(0deg)}25%{transform:rotate(2deg)}75%{transform:rotate(-2deg)}}
+    .pop{animation:pop .6s ease-out forwards;}
+    @keyframes pop{0%{transform:scale(0);opacity:0;}60%{transform:scale(1.2);opacity:1;}100%{transform:scale(1);}}
+  </style>
+</head>
+<body>
+  <div class="fanus"><div class="bubble" id="fanusBubble"></div></div>
+  <main class="card">
+    <h1>Fanus Deyim Oyunu</h1>
+    <p class="lead">6 soru. Her doğru cevap +1 puan. 5 veya daha fazla puan: çikolata; değilse şeker.</p>
+
+    <div id="game">
+      <div class="meta">Tur: <span id="round">0</span>/6 — Puan: <span id="score">0</span></div>
+
+      <div class="idiom-box" id="idiomBox" style="display:none">
+        <div style="font-weight:700;margin-bottom:8px;" id="idiomText">—</div>
+        <div class="options" id="options"></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="submitBtn" class="primary">Cevapla</button>
+          <button id="skipBtn" class="muted">Geç (0 puan)</button>
+          <div style="margin-left:auto;color:#444" id="feedback"></div>
+        </div>
+      </div>
+
+      <div id="startScreen">
+        <div style="margin:14px 0">Oyuncu başına: her turda bir kişi fanustan deyim çeker. Host "Cevapla" ile yanıtı kaydeder.</div>
+        <div class="row">
+          <button id="startBtn" class="primary">Oyunu Başlat</button>
+          <button id="editBtn" class="muted">Deyimleri Düzenle</button>
+        </div>
+      </div>
+
+      <div id="endScreen" style="display:none;margin-top:12px">
+        <h3 id="resultTitle">Oyun bitti!</h3>
+        <p id="resultText"></p>
+        <div class="row"><button id="restartBtn" class="primary">Yeniden Oyna</button></div>
+      </div>
+
+      <hr style="margin:16px 0">
+      <details>
+        <summary style="cursor:pointer">Deyimleri düzenle (JSON)</summary>
+        <textarea id="idiomsJson"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="loadJson" class="primary">Yükle ve Kaydet</button>
+          <button id="resetJson" class="muted">Öntanımları Geri Yükle</button>
+        </div>
+      </details>
+    </div>
+    <footer>
+      <div>Hazır: <strong id="readyCount">0</strong> deyim</div>
+    </footer>
+  </main>
+
+  <script>
+    const defaultIdioms = [
+      {idiom: "Göze çarpmak", correct: "Dikkat çekmek; fark edilmek", distractors: ["Hemen fark edilmek","Gizlice fark edilmemek","Dikkat çekmemek"]},
+      {idiom: "Kulağına küpe olmak", correct: "Bir öğüdün veya uyarının benimsendiğini ifade eder", distractors: ["Sürekli tekrarlanan bir söz olmak","Sadece kulağa hoş gelmek","Takı olarak kulağa takılmak"]},
+      {idiom: "Ayağına dolanmak", correct: "Birinin işine engel olmak veya zorluk çıkarmak", distractors: ["Yanında durmak ve destek olmak","Beklenmedik bir şans gelmek","Ayakları karışmak (düşmek)"]},
+      {idiom: "İçine sinmemek", correct: "Hoşnut olmamak, memnun olmamak", distractors: ["Tam oturmamak (elbise gibi)","İçeri girmemek","İçinden geçirmek, kolay kabullenmek"]},
+      {idiom: "Elini taşın altına koymak", correct: "Sorumluluk almak, risk üstlenmek", distractors: ["Yardım etmeye çalışmak ama gizlice kalmak","Sadece destek verip sorumluluk almamak","Taşıma işine yardım etmek (fiziksel)"]},
+      {idiom: "Kafasına takmak", correct: "Bir şeyi sürekli düşünmek, dert edinmek", distractors: ["Bir şeyi önemsememek","Şaka olarak kafaya takmak (gülmek)","Fiziksel olarak bir şey takmak (şapka)"]},
+      {idiom: "Diken üstünde olmak", correct: "Tedirgin, huzursuz olmak", distractors: ["Heyecanlı ama mutlu olmak","Rahatlamak","Cesaret göstermek"]},
+      {idiom: "Gözü kara olmak", correct: "Korkusuz, cesur davranmak", distractors: ["Görme problemi yaşamak","Sabırsız olmak","Birini küçümsemek"]},
+      {idiom: "Bir taşla iki kuş vurmak", correct: "Bir çabayla iki iş başarmak", distractors: ["İki kez hata yapmak","Rastgele denemek","Şansını zorlamak"]},
+      {idiom: "Kılını kıpırdatmamak", correct: "Hiçbir şey yapmamak, umursamamak", distractors: ["Yavaş hareket etmek","Bir şeyi dikkatle yapmak","Telaşla davranmak"]}
+    ];
+
+    let idioms = [];
+    let usedIdioms = [];
+    let round = 0;
+    let score = 0;
+    const TOTAL_ROUNDS = 6;
+
+    const fanusBubble = document.getElementById('fanusBubble');
+    const roundEl = document.getElementById('round');
+    const scoreEl = document.getElementById('score');
+    const idiomBox = document.getElementById('idiomBox');
+    const idiomText = document.getElementById('idiomText');
+    const optionsEl = document.getElementById('options');
+    const submitBtn = document.getElementById('submitBtn');
+    const skipBtn = document.getElementById('skipBtn');
+    const startBtn = document.getElementById('startBtn');
+    const editBtn = document.getElementById('editBtn');
+    const startScreen = document.getElementById('startScreen');
+    const endScreen = document.getElementById('endScreen');
+    const resultText = document.getElementById('resultText');
+    const restartBtn = document.getElementById('restartBtn');
+    const idiomsJson = document.getElementById('idiomsJson');
+    const loadJson = document.getElementById('loadJson');
+    const resetJson = document.getElementById('resetJson');
+    const readyCount = document.getElementById('readyCount');
+    const feedback = document.getElementById('feedback');
+
+    function shuffleArray(arr){return arr.map(a=>[Math.random(),a]).sort((a,b)=>a[0]-b[0]).map(a=>a[1]);}
+
+    function init(){
+      idioms = JSON.parse(localStorage.getItem('fanus_idioms') || JSON.stringify(defaultIdioms));
+      idiomsJson.value = JSON.stringify(idioms, null, 2);
+      readyCount.textContent = idioms.length;
+    }
+
+    function startGame(){
+      usedIdioms = [];
+      round = 0;
+      score = 0;
+      startScreen.style.display='none';
+      endScreen.style.display='none';
+      idiomBox.style.display='block';
+      nextRound();
+    }
+
+    function nextRound(){
+      round++;
+      if(round > TOTAL_ROUNDS){finishGame();return;}
+      roundEl.textContent = round;
+      scoreEl.textContent = score;
+      drawFanusAnimation(()=>{
+        const available = idioms.filter(i=>!usedIdioms.includes(i.idiom));
+        const item = available[Math.floor(Math.random()*available.length)];
+        usedIdioms.push(item.idiom);
+        showItem(item);
+      });
+    }
+
+    function drawFanusAnimation(callback){
+      fanusBubble.classList.add('draw-animation');
+      idiomText.textContent = 'Fanustan deyim çekiliyor...';
+      setTimeout(()=>{
+        fanusBubble.classList.remove('draw-animation');
+        idiomText.classList.add('pop');
+        setTimeout(()=>{idiomText.classList.remove('pop');callback();},300);
+      },1200);
+    }
+
+    function showItem(item){
+      idiomText.textContent = item.idiom;
+      optionsEl.innerHTML = '';
+      const opts = shuffleArray([item.correct, ...item.distractors]);
+      opts.forEach(opt=>{
+        const d=document.createElement('div');
+        d.className='option';
+        d.textContent=opt;
+        d.onclick=()=>{document.querySelectorAll('.option').forEach(o=>o.classList.remove('selected'));d.classList.add('selected');};
+        optionsEl.appendChild(d);
+      });
+      feedback.textContent='';
+    }
+
+    submitBtn.onclick=()=>{
+      const sel=document.querySelector('.option.selected');
+      if(!sel){alert('Lütfen bir seçenek seçin.');return;}
+      const currentIdiom=idiomText.textContent;
+      const item=idioms.find(i=>i.idiom===currentIdiom);
+      if(sel.textContent===item.correct){score++;feedback.textContent='✅ Doğru! +1';}
+      else{feedback.textContent='❌ Yanlış';}
+      scoreEl.textContent=score;
+      setTimeout(nextRound,900);
+    };
+
+    skipBtn.onclick=()=>{feedback.textContent='⏭ Geçildi';setTimeout(nextRound,600);};
+
+    function finishGame(){
+      idiomBox.style.display='none';
+      endScreen.style.display='block';
+      if(score>=5){resultText.innerHTML=`Toplam puan: <strong>${score}</strong>. Tebrikler! Çikolata kazandınız 🍫`;}
+      else{resultText.innerHTML=`Toplam puan: <strong>${score}</strong>. Katılım ödülü olarak şeker 🍬 verilebilir.`;}
+    }
+
+    loadJson.onclick=()=>{try{idioms=JSON.parse(idiomsJson.value);localStorage.setItem('fanus_idioms',JSON.stringify(idioms));readyCount.textContent=idioms.length;alert('Kaydedildi!');}catch{alert('JSON hatalı')}};  
+    resetJson.onclick=()=>{idioms=defaultIdioms;idiomsJson.value=JSON.stringify(idioms,null,2);localStorage.removeItem('fanus_idioms');readyCount.textContent=idioms.length;};
+
+    // 🔹 sayfa yüklendiğinde başlat
+    window.onload=()=>{
+      init();
+      startBtn.onclick=startGame;
+      restartBtn.onclick=startGame;
+      editBtn.onclick=()=>idiomsJson.scrollIntoView({behavior:'smooth'});
+    };
+  </script>
+</body>
+</html>
